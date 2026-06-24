@@ -10,6 +10,11 @@ if(MSVC)
   add_compile_options(/utf-8)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+  add_compile_definitions(_UWP WINAPI_FAMILY=WINAPI_FAMILY_APP U_PLATFORM_HAS_WINUWP_API=1)
+  add_link_options(/APPCONTAINER /SUBSYSTEM:WINDOWS)
+endif()
+
 set(COMAPS_ROOT "C:/dev/cloned/CoMaps" CACHE PATH "Path to the CoMaps checkout")
 set(OMIM_ROOT "${COMAPS_ROOT}")
 file(GLOB BOOST_MODULE_INCLUDE_DIRS
