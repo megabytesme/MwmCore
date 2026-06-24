@@ -56,6 +56,7 @@ target_include_directories(utf8cpp INTERFACE "${COMAPS_ROOT}/3party/utfcpp/sourc
 add_subdirectory("${COMAPS_ROOT}/libs/base" "${CMAKE_BINARY_DIR}/comaps/base")
 add_subdirectory("${COMAPS_ROOT}/libs/geometry" "${CMAKE_BINARY_DIR}/comaps/geometry")
 add_subdirectory("${COMAPS_ROOT}/3party/succinct" "${CMAKE_BINARY_DIR}/comaps/3party/succinct")
+add_subdirectory("${COMAPS_ROOT}/3party/bsdiff-courgette" "${CMAKE_BINARY_DIR}/comaps/3party/bsdiff")
 
 set(EXPAT_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(EXPAT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -107,6 +108,7 @@ add_library(mwmcore_coding STATIC
   "${COMAPS_ROOT}/libs/coding/reader_writer_ops.cpp"
   "${COMAPS_ROOT}/libs/coding/sha1.cpp"
   "${COMAPS_ROOT}/libs/coding/simple_dense_coding.cpp"
+  "${COMAPS_ROOT}/libs/coding/url.cpp"
   "${COMAPS_ROOT}/libs/coding/zlib.cpp"
 )
 target_compile_features(mwmcore_coding PUBLIC cxx_std_23)
@@ -118,10 +120,14 @@ add_library(MwmCore::coding ALIAS mwmcore_coding)
 
 add_library(mwmcore_platform STATIC
   "${COMAPS_ROOT}/libs/platform/battery_tracker.cpp"
+  "${COMAPS_ROOT}/libs/platform/chunks_download_strategy.cpp"
   "${COMAPS_ROOT}/libs/platform/country_defines.cpp"
   "${COMAPS_ROOT}/libs/platform/country_file.cpp"
   "${COMAPS_ROOT}/libs/platform/distance.cpp"
+  "${COMAPS_ROOT}/libs/platform/downloader_utils.cpp"
   "${COMAPS_ROOT}/libs/platform/duration.cpp"
+  "${COMAPS_ROOT}/libs/platform/http_client.cpp"
+  "${COMAPS_ROOT}/libs/platform/http_request.cpp"
   "${COMAPS_ROOT}/libs/platform/locale_std.cpp"
   "${COMAPS_ROOT}/libs/platform/local_country_file.cpp"
   "${COMAPS_ROOT}/libs/platform/local_country_file_utils.cpp"
@@ -129,18 +135,27 @@ add_library(mwmcore_platform STATIC
   "${COMAPS_ROOT}/libs/platform/mwm_traits.cpp"
   "${COMAPS_ROOT}/libs/platform/mwm_version.cpp"
   "${COMAPS_ROOT}/libs/platform/platform.cpp"
+  "${COMAPS_ROOT}/libs/platform/remote_file.cpp"
+  "${COMAPS_ROOT}/libs/platform/servers_list.cpp"
   "${COMAPS_ROOT}/libs/platform/settings.cpp"
   "${COMAPS_ROOT}/libs/platform/string_storage_base.cpp"
-  "${COMAPS_ROOT}/libs/storage/country_decl.cpp"
-  "${COMAPS_ROOT}/libs/storage/storage_defines.cpp"
+  "${COMAPS_ROOT}/libs/platform/utm_mgrs_utils.cpp"
+  src/mwmcore_http_client_uwp.cpp
+  src/mwmcore_http_thread_uwp.cpp
   src/mwmcore_localization.cpp
   src/mwmcore_preferred_languages.cpp
   src/mwmcore_platform.cpp
-  src/mwmcore_storage_stubs.cpp
 )
 target_compile_features(mwmcore_platform PUBLIC cxx_std_23)
-target_include_directories(mwmcore_platform PUBLIC "${COMAPS_ROOT}/libs")
+target_include_directories(mwmcore_platform PUBLIC
+  "${COMAPS_ROOT}/libs"
+  "${COMAPS_ROOT}/3party/jansson/jansson/src"
+  "${CMAKE_BINARY_DIR}/comaps/3party/jansson/include"
+)
 target_link_libraries(mwmcore_platform PUBLIC base geometry mwmcore_coding)
+if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+  target_link_libraries(mwmcore_platform PUBLIC windowsapp)
+endif()
 
 add_library(platform ALIAS mwmcore_platform)
 add_library(MwmCore::platform ALIAS mwmcore_platform)
@@ -153,14 +168,19 @@ set(JANSSON_WITHOUT_TESTS ON CACHE BOOL "" FORCE)
 add_subdirectory("${COMAPS_ROOT}/3party/jansson/jansson" "${CMAKE_BINARY_DIR}/comaps/3party/jansson")
 
 add_subdirectory("${COMAPS_ROOT}/libs/cppjansson" "${CMAKE_BINARY_DIR}/comaps/cppjansson")
+target_link_libraries(mwmcore_platform PUBLIC cppjansson)
 add_subdirectory("${COMAPS_ROOT}/3party/icu" "${CMAKE_BINARY_DIR}/comaps/3party/icu")
 target_include_directories(icuuc PUBLIC "${COMAPS_ROOT}/3party/icu/icu/icu4c/source/common")
 target_include_directories(icui18n PUBLIC "${COMAPS_ROOT}/3party/icu/icu/icu4c/source/common")
 add_subdirectory("${COMAPS_ROOT}/3party/protobuf" "${CMAKE_BINARY_DIR}/comaps/3party/protobuf")
 add_subdirectory("${COMAPS_ROOT}/3party/opening_hours" "${CMAKE_BINARY_DIR}/comaps/3party/opening_hours")
+add_subdirectory("${COMAPS_ROOT}/3party/pugixml" "${CMAKE_BINARY_DIR}/comaps/3party/pugixml")
+add_subdirectory("${COMAPS_ROOT}/3party/monocypher" "${CMAKE_BINARY_DIR}/comaps/3party/monocypher")
+add_subdirectory("${COMAPS_ROOT}/3party/open-location-code" "${CMAKE_BINARY_DIR}/comaps/3party/open-location-code")
 
 add_library(drape INTERFACE)
-add_library(storage INTERFACE)
+add_library(editor INTERFACE)
+target_link_libraries(editor INTERFACE pugixml)
 
 add_subdirectory("${COMAPS_ROOT}/libs/i18n" "${CMAKE_BINARY_DIR}/comaps/i18n")
 target_include_directories(i18n PUBLIC
@@ -170,18 +190,29 @@ target_include_directories(i18n PUBLIC
 add_subdirectory("${COMAPS_ROOT}/libs/indexer" "${CMAKE_BINARY_DIR}/comaps/indexer")
 add_subdirectory("${COMAPS_ROOT}/libs/kml" "${CMAKE_BINARY_DIR}/comaps/kml")
 add_subdirectory("${COMAPS_ROOT}/libs/routing_common" "${CMAKE_BINARY_DIR}/comaps/routing_common")
+add_subdirectory("${COMAPS_ROOT}/libs/mwm_diff" "${CMAKE_BINARY_DIR}/comaps/mwm_diff")
+add_subdirectory("${COMAPS_ROOT}/libs/storage" "${CMAKE_BINARY_DIR}/comaps/storage")
 add_subdirectory("${COMAPS_ROOT}/libs/traffic" "${CMAKE_BINARY_DIR}/comaps/traffic")
 add_subdirectory("${COMAPS_ROOT}/libs/transit" "${CMAKE_BINARY_DIR}/comaps/transit")
 add_subdirectory("${COMAPS_ROOT}/libs/routing" "${CMAKE_BINARY_DIR}/comaps/routing")
+add_subdirectory("${COMAPS_ROOT}/libs/ge0" "${CMAKE_BINARY_DIR}/comaps/ge0")
+add_subdirectory("${COMAPS_ROOT}/libs/descriptions" "${CMAKE_BINARY_DIR}/comaps/descriptions")
+add_subdirectory("${COMAPS_ROOT}/libs/search" "${CMAKE_BINARY_DIR}/comaps/search")
+add_subdirectory("${COMAPS_ROOT}/libs/tracking" "${CMAKE_BINARY_DIR}/comaps/tracking")
 
-add_library(mwmcore SHARED src/mwmcore_api.cpp)
+add_library(mwmcore SHARED
+  src/mwmcore_api.cpp
+  src/mwmcore_context.cpp
+  src/mwmcore_download.cpp
+  src/mwmcore_editor_stubs.cpp
+)
 target_compile_features(mwmcore PUBLIC cxx_std_23)
 target_compile_definitions(mwmcore PRIVATE MWMCORE_EXPORTS)
 target_include_directories(mwmcore PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${COMAPS_ROOT}/libs"
 )
-target_link_libraries(mwmcore PRIVATE routing mwmcore_platform)
+target_link_libraries(mwmcore PRIVATE descriptions search tracking routing storage mwmcore_platform)
 add_library(MwmCore::mwmcore ALIAS mwmcore)
 
 if(MWMCORE_BUILD_TOOLS)

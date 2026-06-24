@@ -22,16 +22,21 @@
 
 namespace
 {
-thread_local std::string g_lastError;
+}  // namespace
+
+thread_local std::string g_mwmCoreLastError;
+
+namespace
+{
 
 void ClearLastError()
 {
-  g_lastError.clear();
+  g_mwmCoreLastError.clear();
 }
 
 int32_t Fail(MwmCoreResult result, std::string error)
 {
-  g_lastError = std::move(error);
+  g_mwmCoreLastError = std::move(error);
   return static_cast<int32_t>(result);
 }
 
@@ -104,7 +109,7 @@ char const * MWMCORE_CALL mwmcore_version(void)
 
 char const * MWMCORE_CALL mwmcore_last_error(void)
 {
-  return g_lastError.c_str();
+  return g_mwmCoreLastError.c_str();
 }
 
 int32_t MWMCORE_CALL mwmcore_set_paths(char const * resource_dir, char const * writable_dir, char const * settings_dir)

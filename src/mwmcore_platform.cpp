@@ -180,6 +180,8 @@ Platform::TStorageStatus Platform::GetWritableStorageStatus(uint64_t neededSize)
 
 std::string Platform::DeviceName() const { return OMIM_OS_NAME; }
 std::string Platform::DeviceModel() const { return {}; }
+std::string Platform::Version() const { return "MwmCore UWP"; }
+int32_t Platform::IntVersion() const { return 260624; }
 Platform::EConnectionType Platform::ConnectionStatus() { return EConnectionType::CONNECTION_NONE; }
 Platform::ChargingStatus Platform::GetChargingStatus() { return Platform::ChargingStatus::Unknown; }
 uint8_t Platform::GetBatteryLevel() { return 100; }
