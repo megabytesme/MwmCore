@@ -13,18 +13,30 @@
 #include "routing/routing_settings.hpp"
 #include "routing/vehicle_mask.hpp"
 
+#include "base/assert.hpp"
 #include "base/file_name_utils.hpp"
+#include "base/src_point.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <exception>
+#include <mutex>
 #include <string>
 
 namespace
 {
+MwmCoreLogCallback g_mwmCoreLogCallback = nullptr;
+void * g_mwmCoreLogUserData = nullptr;
 }  // namespace
 
 thread_local std::string g_mwmCoreLastError;
+
+void MwmCoreTrace(std::string const & message)
+{
+  auto callback = g_mwmCoreLogCallback;
+  if (callback != nullptr)
+    callback(message.c_str(), g_mwmCoreLogUserData);
+}
 
 namespace
 {
@@ -40,11 +52,25 @@ int32_t Fail(MwmCoreResult result, std::string error)
   return static_cast<int32_t>(result);
 }
 
+bool MwmCoreAssertHandler(base::SrcPoint const & srcPoint, std::string const & msg)
+{
+  MwmCoreTrace("Native assert " + std::string(srcPoint.FileName()) + ":" + std::to_string(srcPoint.Line()) + " " + msg);
+  g_mwmCoreLastError = msg;
+  return false;
+}
+
+void EnsureAssertHandlerInstalled()
+{
+  static std::once_flag once;
+  std::call_once(once, [] { base::SetAssertFunction(&MwmCoreAssertHandler); });
+}
+
 template <typename Fn>
 int32_t Guard(Fn && fn)
 {
   try
   {
+    EnsureAssertHandlerInstalled();
     ClearLastError();
     return fn();
   }
@@ -110,6 +136,13 @@ char const * MWMCORE_CALL mwmcore_version(void)
 char const * MWMCORE_CALL mwmcore_last_error(void)
 {
   return g_mwmCoreLastError.c_str();
+}
+
+void MWMCORE_CALL mwmcore_set_log_callback(MwmCoreLogCallback callback, void * user_data)
+{
+  g_mwmCoreLogCallback = callback;
+  g_mwmCoreLogUserData = user_data;
+  EnsureAssertHandlerInstalled();
 }
 
 int32_t MWMCORE_CALL mwmcore_set_paths(char const * resource_dir, char const * writable_dir, char const * settings_dir)

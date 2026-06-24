@@ -10,7 +10,12 @@
 #include <winrt/base.h>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
+#include <exception>
+#include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -24,7 +29,92 @@ namespace wf = winrt::Windows::Foundation;
 namespace wh = winrt::Windows::Web::Http;
 namespace ws = winrt::Windows::Storage::Streams;
 
-std::mutex g_callbackMutex;
+class CallbackDispatcher
+{
+public:
+  CallbackDispatcher() : m_thread([this] { Run(); }) {}
+
+  ~CallbackDispatcher()
+  {
+    {
+      std::lock_guard lock(m_mutex);
+      m_stopped = true;
+    }
+    m_cv.notify_one();
+    if (m_thread.joinable())
+      m_thread.join();
+  }
+
+  void Invoke(std::function<void()> task)
+  {
+    bool runInline = false;
+    {
+      std::lock_guard lock(m_mutex);
+      runInline = std::this_thread::get_id() == m_threadId;
+    }
+    if (runInline)
+    {
+      task();
+      return;
+    }
+
+    auto completion = std::make_shared<std::promise<void>>();
+    auto future = completion->get_future();
+    {
+      std::lock_guard lock(m_mutex);
+      m_tasks.push_back([task = std::move(task), completion]
+      {
+        try
+        {
+          task();
+          completion->set_value();
+        }
+        catch (...)
+        {
+          completion->set_exception(std::current_exception());
+        }
+      });
+    }
+    m_cv.notify_one();
+    future.get();
+  }
+
+private:
+  void Run()
+  {
+    {
+      std::lock_guard lock(m_mutex);
+      m_threadId = std::this_thread::get_id();
+    }
+    for (;;)
+    {
+      std::function<void()> task;
+      {
+        std::unique_lock lock(m_mutex);
+        m_cv.wait(lock, [this] { return m_stopped || !m_tasks.empty(); });
+        if (m_stopped && m_tasks.empty())
+          return;
+
+        task = std::move(m_tasks.front());
+        m_tasks.pop_front();
+      }
+      task();
+    }
+  }
+
+  std::mutex m_mutex;
+  std::condition_variable m_cv;
+  std::deque<std::function<void()>> m_tasks;
+  std::thread m_thread;
+  std::thread::id m_threadId;
+  bool m_stopped = false;
+};
+
+CallbackDispatcher & GetCallbackDispatcher()
+{
+  static CallbackDispatcher dispatcher;
+  return dispatcher;
+}
 
 void EnsureApartment()
 {
@@ -112,16 +202,20 @@ bool HasExpectedSize(RequestState const & state, std::vector<uint8_t> const & by
   return true;
 }
 
-void NotifyWrite(std::shared_ptr<RequestState> const & state, std::vector<uint8_t> const & bytes)
+bool NotifyWrite(std::shared_ptr<RequestState> const & state, std::vector<uint8_t> const & bytes)
 {
   if (state->m_cancelled || bytes.empty())
-    return;
+    return true;
 
-  std::lock_guard lock(g_callbackMutex);
-  if (state->m_cancelled)
-    return;
+  bool ok = true;
+  GetCallbackDispatcher().Invoke([state, &bytes, &ok]
+  {
+    if (state->m_cancelled)
+      return;
 
-  state->m_callback.OnWrite(state->m_begRange, bytes.data(), bytes.size());
+    ok = state->m_callback.OnWrite(state->m_begRange, bytes.data(), bytes.size());
+  });
+  return ok;
 }
 
 void NotifyFinish(std::shared_ptr<RequestState> const & state, long code)
@@ -129,11 +223,13 @@ void NotifyFinish(std::shared_ptr<RequestState> const & state, long code)
   if (state->m_cancelled)
     return;
 
-  std::lock_guard lock(g_callbackMutex);
-  if (state->m_cancelled)
-    return;
+  GetCallbackDispatcher().Invoke([state, code]
+  {
+    if (state->m_cancelled)
+      return;
 
-  state->m_callback.OnFinish(code, state->m_begRange, state->m_endRange);
+    state->m_callback.OnFinish(code, state->m_begRange, state->m_endRange);
+  });
 }
 
 void RunRequest(std::shared_ptr<RequestState> state)
@@ -170,7 +266,10 @@ void RunRequest(std::shared_ptr<RequestState> state)
     {
       auto bytes = ReadBuffer(response.Content().ReadAsBufferAsync().get());
       if (HasExpectedSize(*state, bytes))
-        NotifyWrite(state, bytes);
+      {
+        if (!NotifyWrite(state, bytes))
+          resultCode = downloader::non_http_error_code::kWriteException;
+      }
       else
         resultCode = downloader::non_http_error_code::kInconsistentFileSize;
     }

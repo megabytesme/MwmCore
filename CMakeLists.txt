@@ -123,6 +123,7 @@ add_library(mwmcore_platform STATIC
   "${COMAPS_ROOT}/libs/platform/chunks_download_strategy.cpp"
   "${COMAPS_ROOT}/libs/platform/country_defines.cpp"
   "${COMAPS_ROOT}/libs/platform/country_file.cpp"
+  "${COMAPS_ROOT}/libs/platform/crypto/ed25519_monocypher.cpp"
   "${COMAPS_ROOT}/libs/platform/distance.cpp"
   "${COMAPS_ROOT}/libs/platform/downloader_utils.cpp"
   "${COMAPS_ROOT}/libs/platform/duration.cpp"
@@ -201,6 +202,9 @@ add_subdirectory("${COMAPS_ROOT}/libs/search" "${CMAKE_BINARY_DIR}/comaps/search
 add_subdirectory("${COMAPS_ROOT}/libs/tracking" "${CMAKE_BINARY_DIR}/comaps/tracking")
 
 add_library(mwmcore SHARED
+  "${COMAPS_ROOT}/libs/map/everywhere_search_callback.cpp"
+  "${COMAPS_ROOT}/libs/map/search_api.cpp"
+  "${COMAPS_ROOT}/libs/map/viewport_search_callback.cpp"
   src/mwmcore_api.cpp
   src/mwmcore_context.cpp
   src/mwmcore_download.cpp

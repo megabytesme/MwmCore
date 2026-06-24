@@ -260,10 +260,12 @@ typedef int32_t(MWMCORE_CALL * MwmCoreRouteSegmentCallback)(MwmCoreRouteSegmentI
                                                            void * user_data);
 typedef int32_t(MWMCORE_CALL * MwmCoreKeyValueCallback)(char const * key, char const * value, void * user_data);
 typedef int32_t(MWMCORE_CALL * MwmCoreDownloadProgressCallback)(int64_t downloaded_bytes, int64_t total_bytes,
-                                                               void * user_data);
+                                                                void * user_data);
+typedef void(MWMCORE_CALL * MwmCoreLogCallback)(char const * message, void * user_data);
 
 MWMCORE_API char const * MWMCORE_CALL mwmcore_version(void);
 MWMCORE_API char const * MWMCORE_CALL mwmcore_last_error(void);
+MWMCORE_API void MWMCORE_CALL mwmcore_set_log_callback(MwmCoreLogCallback callback, void * user_data);
 
 MWMCORE_API int32_t MWMCORE_CALL mwmcore_set_paths(char const * resource_dir, char const * writable_dir,
                                                    char const * settings_dir);
@@ -344,6 +346,7 @@ MWMCORE_API int32_t MWMCORE_CALL mwmcore_context_feature_for_each_metadata(MwmCo
 MWMCORE_API int32_t MWMCORE_CALL mwmcore_context_search(MwmCoreContext * context, char const * query,
                                                        MwmCoreSearchOptions const * options,
                                                        MwmCoreSearchResultCallback callback, void * user_data);
+MWMCORE_API int32_t MWMCORE_CALL mwmcore_context_prepare_search(MwmCoreContext * context, char const * locale);
 
 MWMCORE_API int32_t MWMCORE_CALL mwmcore_context_calculate_route(
     MwmCoreContext * context, MwmCoreLatLon const * points, size_t point_count, MwmCoreRouteOptions const * options,
