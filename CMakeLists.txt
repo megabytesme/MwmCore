@@ -10,6 +10,10 @@ if(MSVC)
   add_compile_options(/utf-8)
 endif()
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  add_compile_definitions(DEBUG)
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
   add_compile_definitions(_UWP WINAPI_FAMILY=WINAPI_FAMILY_APP U_PLATFORM_HAS_WINUWP_API=1)
   add_link_options(/APPCONTAINER /SUBSYSTEM:WINDOWS)
@@ -25,6 +29,11 @@ file(GLOB BOOST_MODULE_INCLUDE_DIRS
 
 option(MWMCORE_BUILD_TOOLS "Build command line tools" ON)
 option(MWMCORE_BUILD_RENDERER "Build native CoMaps renderer host API" ON)
+option(MWMCORE_BUILD_DRAPE_STACK "Build the CoMaps Drape renderer stack for MwmRender" ON)
+
+set(ANGLE_WINDOWSSTORE_ROOT "C:/dev/personal/UWPMapBox/packages/ANGLE.WindowsStore.2.1.13" CACHE PATH
+  "Path to ANGLE.WindowsStore package or compatible ANGLE UWP build")
+set(ANGLE_WINDOWSSTORE_PLATFORM "x64" CACHE STRING "ANGLE UWP binary platform: Win32, x64, ARM, or ARM64")
 
 include_directories(
   "${COMAPS_ROOT}"
@@ -180,7 +189,32 @@ add_subdirectory("${COMAPS_ROOT}/3party/pugixml" "${CMAKE_BINARY_DIR}/comaps/3pa
 add_subdirectory("${COMAPS_ROOT}/3party/monocypher" "${CMAKE_BINARY_DIR}/comaps/3party/monocypher")
 add_subdirectory("${COMAPS_ROOT}/3party/open-location-code" "${CMAKE_BINARY_DIR}/comaps/3party/open-location-code")
 
-add_library(drape INTERFACE)
+if(MWMCORE_BUILD_DRAPE_STACK)
+  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    if(NOT EXISTS "${ANGLE_WINDOWSSTORE_ROOT}/Include/EGL/egl.h")
+      message(FATAL_ERROR "ANGLE headers were not found at ${ANGLE_WINDOWSSTORE_ROOT}/Include")
+    endif()
+    if(NOT EXISTS "${ANGLE_WINDOWSSTORE_ROOT}/bin/UAP/${ANGLE_WINDOWSSTORE_PLATFORM}/libEGL.lib")
+      message(FATAL_ERROR "ANGLE UWP libraries were not found for ${ANGLE_WINDOWSSTORE_PLATFORM}")
+    endif()
+  endif()
+
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+  add_subdirectory("${COMAPS_ROOT}/3party/freetype" "${CMAKE_BINARY_DIR}/comaps/3party/freetype")
+  add_subdirectory("${COMAPS_ROOT}/3party/harfbuzz" "${CMAKE_BINARY_DIR}/comaps/3party/harfbuzz")
+  add_subdirectory("${COMAPS_ROOT}/3party/stb_image" "${CMAKE_BINARY_DIR}/comaps/3party/stb_image")
+  add_subdirectory("${COMAPS_ROOT}/3party/vulkan_wrapper" "${CMAKE_BINARY_DIR}/comaps/3party/vulkan_wrapper")
+
+  add_subdirectory("${COMAPS_ROOT}/libs/drape" "${CMAKE_BINARY_DIR}/comaps/drape")
+  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    target_include_directories(drape PUBLIC "${ANGLE_WINDOWSSTORE_ROOT}/Include")
+    target_link_directories(drape PUBLIC "${ANGLE_WINDOWSSTORE_ROOT}/bin/UAP/${ANGLE_WINDOWSSTORE_PLATFORM}")
+    target_link_libraries(drape PUBLIC libEGL.lib libGLESv2.lib)
+  endif()
+else()
+  add_library(drape INTERFACE)
+endif()
 add_library(editor INTERFACE)
 target_link_libraries(editor INTERFACE pugixml)
 
@@ -201,6 +235,11 @@ add_subdirectory("${COMAPS_ROOT}/libs/ge0" "${CMAKE_BINARY_DIR}/comaps/ge0")
 add_subdirectory("${COMAPS_ROOT}/libs/descriptions" "${CMAKE_BINARY_DIR}/comaps/descriptions")
 add_subdirectory("${COMAPS_ROOT}/libs/search" "${CMAKE_BINARY_DIR}/comaps/search")
 add_subdirectory("${COMAPS_ROOT}/libs/tracking" "${CMAKE_BINARY_DIR}/comaps/tracking")
+
+if(MWMCORE_BUILD_DRAPE_STACK)
+  add_subdirectory("${COMAPS_ROOT}/libs/shaders" "${CMAKE_BINARY_DIR}/comaps/shaders")
+  add_subdirectory("${COMAPS_ROOT}/libs/drape_frontend" "${CMAKE_BINARY_DIR}/comaps/drape_frontend")
+endif()
 
 add_library(mwmcore SHARED
   "${COMAPS_ROOT}/libs/map/everywhere_search_callback.cpp"
@@ -224,12 +263,22 @@ if(MWMCORE_BUILD_RENDERER)
   add_library(mwmrender SHARED
     include/mwmrender/mwmrender.h
     src/mwmrender_api.cpp
+    src/mwmcore_editor_stubs.cpp
+    src/mwmrender_uwp_egl_context.cpp
+    src/mwmrender_uwp_egl_context.hpp
   )
   target_compile_features(mwmrender PUBLIC cxx_std_23)
   target_compile_definitions(mwmrender PRIVATE MWMRENDER_EXPORTS)
-  target_include_directories(mwmrender PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_include_directories(mwmrender PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${COMAPS_ROOT}/libs"
+  )
+  if(MWMCORE_BUILD_DRAPE_STACK)
+    target_link_libraries(mwmrender PRIVATE drape_frontend editor mwmcore_platform)
+  endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
-    target_link_libraries(mwmrender PRIVATE windowsapp d3d11 dxgi)
+    target_link_libraries(mwmrender PRIVATE windowsapp d3d11 dxgi libEGL.lib libGLESv2.lib)
+    target_link_options(mwmrender PRIVATE /FORCE:MULTIPLE)
   endif()
   add_library(MwmCore::mwmrender ALIAS mwmrender)
 endif()
