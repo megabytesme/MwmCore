@@ -24,6 +24,7 @@ file(GLOB BOOST_MODULE_INCLUDE_DIRS
 )
 
 option(MWMCORE_BUILD_TOOLS "Build command line tools" ON)
+option(MWMCORE_BUILD_RENDERER "Build native CoMaps renderer host API" ON)
 
 include_directories(
   "${COMAPS_ROOT}"
@@ -218,6 +219,20 @@ target_include_directories(mwmcore PUBLIC
 )
 target_link_libraries(mwmcore PRIVATE descriptions search tracking routing storage mwmcore_platform)
 add_library(MwmCore::mwmcore ALIAS mwmcore)
+
+if(MWMCORE_BUILD_RENDERER)
+  add_library(mwmrender SHARED
+    include/mwmrender/mwmrender.h
+    src/mwmrender_api.cpp
+  )
+  target_compile_features(mwmrender PUBLIC cxx_std_23)
+  target_compile_definitions(mwmrender PRIVATE MWMRENDER_EXPORTS)
+  target_include_directories(mwmrender PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+    target_link_libraries(mwmrender PRIVATE windowsapp d3d11 dxgi)
+  endif()
+  add_library(MwmCore::mwmrender ALIAS mwmrender)
+endif()
 
 if(MWMCORE_BUILD_TOOLS)
   add_executable(mwmcore_inspect src/mwmcore_inspect.cpp)
